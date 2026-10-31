@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+<meta name="theme-color" content="#111" />
+<title>Phone Mouse</title>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; }
+  html, body { margin: 0; height: 100%; background: #111; color: #ddd; font: 14px system-ui, sans-serif; overscroll-behavior: none; }
+  body { display: flex; flex-direction: column; height: 100dvh; padding: 12px; gap: 12px; }
+  header { display: flex; align-items: center; justify-content: space-between; }
+  #status { display: flex; align-items: center; gap: 8px; }
+  #dot { width: 10px; height: 10px; border-radius: 50%; background: #c33; }
+  #dot.on { background: #3c6; }
+  label { display: flex; align-items: center; gap: 6px; }
+  #pad { flex: 1; border-radius: 16px; background: #1d1d1f; border: 1px solid #333; touch-action: none;
+         display: flex; align-items: center; justify-content: center; color: #555; text-align: center; line-height: 1.6; }
+  #buttons { display: grid; grid-template-columns: 2fr 1fr; gap: 12px; height: 84px; }
+  .btn { border-radius: 14px; background: #2a2a2d; border: 1px solid #3a3a3d; touch-action: none;
+         display: flex; align-items: center; justify-content: center; font-size: 16px; }
+  .btn.held { background: #3d5a99; }
+  #keepAwake { position: fixed; width: 1px; height: 1px; opacity: 0.01; pointer-events: none; }
+</style>
+</head>
+<body>
+<header>
+  <div id="status"><span id="dot"></span><span id="statusText">Connecting…</span></div>
+  <label>Speed <input id="speed" type="range" min="0.5" max="4" step="0.1" value="1.8" /></label>
+</header>
+<div id="pad">1 finger: move · tap: click<br />2 fingers: scroll · 2-finger tap: right click<br />Hold Left + move: drag</div>
+<div id="buttons">
+  <div class="btn" data-button="l">Left</div>
+  <div class="btn" data-button="r">Right</div>
+</div>
+<video id="keepAwake" src="/keep-awake.mp4" muted loop playsinline></video>
+<script>
+  const token = new URLSearchParams(location.search).get("t") ?? "";
+  const dot = document.getElementById("dot");
+  const statusText = document.getElementById("statusText");
+  const speedInput = document.getElementById("speed");
+  const pad = document.getElementById("pad");
+
+  const TAP_MAX_MS = 220;
+  const TAP_MAX_TRAVEL = 10;
+  const SCROLL_GAIN = 2.2;
+
+  let ws;
+  function connect() {
+    ws = new WebSocket(`ws://${location.host}/ws?t=${encodeURIComponent(token)}`);
+    ws.onopen = () => { dot.classList.add("on"); statusText.textContent = "Connected"; };
+    ws.onclose = () => {
+      dot.classList.remove("on");
+      statusText.textContent = "Reconnecting…";
+      setTimeout(connect, 1000);
+    };
+  }
+  connect();
+  const send = (msg) => ws?.readyState === WebSocket.OPEN && ws.send(JSON.stringify(msg));
+
+  // Coalesce deltas and flush once per frame so the socket isn't flooded.
+  let moveX = 0, moveY = 0, scrollX = 0, scrollY = 0, frameQueued = false;
+  function queue() {
+    if (frameQueued) return;
+    frameQueued = true;
+    requestAnimationFrame(() => {
+      frameQueued = false;
+      if (moveX || moveY) send(["m", Math.round(moveX * 10) / 10, Math.round(moveY * 10) / 10]);
+      if (scrollX || scrollY) send(["s", Math.round(scrollX), Math.round(scrollY)]);
+      moveX = moveY = scrollX = scrollY = 0;
+    });
+  }
+
+  // Faster swipes travel further, like a trackpad.
+  function accel(d, dtMs) {
+    const velocity = Math.abs(d) / Math.max(dtMs, 1);
+    return d * Number(speedInput.value) * (1 + Math.min(velocity, 3) * 0.9);
+  }
+
+  let gesture = null;
+  const centroid = (touches) => {
+    let x = 0, y = 0;
+    for (const t of touches) { x += t.clientX; y += t.clientY; }
+    return { x: x / touches.length, y: y / touches.length };
+  };
+
+  pad.addEventListener("touchstart", (e) => {
+    e.preventDefault();
+    const c = centroid(e.targetTouches);
+    if (!gesture) gesture = { start: performance.now(), maxFingers: 0, travel: 0 };
+    gesture.maxFingers = Math.max(gesture.maxFingers, e.targetTouches.length);
+    gesture.last = { ...c, t: performance.now() };
+  }, { passive: false });
+
+  pad.addEventListener("touchmove", (e) => {
+    e.preventDefault();
+    if (!gesture) return;
+    const c = centroid(e.targetTouches);
+    const now = performance.now();
+    const dx = c.x - gesture.last.x, dy = c.y - gesture.last.y, dt = now - gesture.last.t;
+    gesture.travel += Math.hypot(dx, dy);
+    gesture.last = { ...c, t: now };
+    if (e.targetTouches.length === 1) { moveX += accel(dx, dt); moveY += accel(dy, dt); }
+    else { scrollX += dx * SCROLL_GAIN; scrollY += dy * SCROLL_GAIN; }
+    queue();
+  }, { passive: false });
+
+  function endGesture(e) {
+    e.preventDefault();
+    if (!gesture) return;
+    if (e.targetTouches.length > 0) {
+      // A finger lifted mid-gesture: re-anchor on the remaining ones to avoid a jump.
+      gesture.last = { ...centroid(e.targetTouches), t: performance.now() };
+      return;
+    }
+    const isTap = performance.now() - gesture.start < TAP_MAX_MS && gesture.travel < TAP_MAX_TRAVEL;
+    if (isTap) send(["c", gesture.maxFingers >= 2 ? "r" : "l"]);
+    gesture = null;
+  }
+  pad.addEventListener("touchend", endGesture, { passive: false });
+  pad.addEventListener("touchcancel", endGesture, { passive: false });
+
+  // Keep the screen on. The Wake Lock API needs HTTPS, which a LAN IP doesn't have,
+  // so fall back to a tiny looping muted video. Both must start from a user touch.
+  const keepAwakeVideo = document.getElementById("keepAwake");
+  let wakeLock = null;
+  async function keepAwake() {
+    if ("wakeLock" in navigator) {
+      if (wakeLock && !wakeLock.released) return;
+      try { wakeLock = await navigator.wakeLock.request("screen"); return; } catch {}
+    }
+    if (keepAwakeVideo.paused) keepAwakeVideo.play().catch(() => {});
+  }
+  document.addEventListener("touchstart", keepAwake, { passive: true });
+  // The lock is dropped when the tab is hidden; the next touch re-acquires it.
+
+  for (const btn of document.querySelectorAll(".btn")) {
+    const button = btn.dataset.button;
+    btn.addEventListener("touchstart", (e) => { e.preventDefault(); btn.classList.add("held"); send(["d", button]); }, { passive: false });
+    const release = (e) => { e.preventDefault(); btn.classList.remove("held"); send(["u", button]); };
+    btn.addEventListener("touchend", release, { passive: false });
+    btn.addEventListener("touchcancel", release, { passive: false });
+  }
+</script>
+</body>
+</html>

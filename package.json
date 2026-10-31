@@ -1,0 +1,14 @@
+{
+  "name": "phone-mouse",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "cc -dynamiclib -O2 -arch arm64 -arch x86_64 -framework ApplicationServices -o native/libmouse.dylib native/mouse.c",
+    "start": "bun run build && bun server.ts",
+    "compile": "bun run build && bun build server.ts --compile --minify --target=bun-darwin-arm64 --outfile dist/phone-mouse",
+    "compile:intel": "bun run build && bun build server.ts --compile --minify --target=bun-darwin-x64 --outfile dist/phone-mouse-intel"
+  },
+  "dependencies": {
+    "qrcode-terminal": "^0.12.0"
+  }
+}
