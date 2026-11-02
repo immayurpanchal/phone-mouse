@@ -8,6 +8,16 @@ Control the macOS cursor from an Android phone browser over Wi-Fi. No phone app 
 - [Bun](https://bun.sh) 1.1+ and Xcode Command Line Tools (`xcode-select --install`) to build
 - Phone and Mac on the same Wi-Fi
 
+## Download
+
+Grab the zip for your Mac from [Releases](https://github.com/immayurpanchal/phone-mouse/releases/latest)
+(`arm64` = Apple Silicon, `x64` = Intel), unzip, then:
+
+```sh
+xattr -d com.apple.quarantine phone-mouse   # unblock the unsigned download
+./phone-mouse
+```
+
 ## Run from source
 
 ```sh
