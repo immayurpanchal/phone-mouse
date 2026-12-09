@@ -32,7 +32,10 @@ jobs:
           mkdir -p package-arm64 package-x64
           cp dist/phone-mouse package-arm64/phone-mouse
           cp dist/phone-mouse-intel package-x64/phone-mouse
-          chmod +x package-arm64/phone-mouse package-x64/phone-mouse
+          cp packaging/Start\ Phone\ Mouse.command packaging/HOW\ TO\ OPEN.txt package-arm64/
+          cp packaging/Start\ Phone\ Mouse.command packaging/HOW\ TO\ OPEN.txt package-x64/
+          chmod +x package-arm64/phone-mouse package-x64/phone-mouse \
+            package-arm64/Start\ Phone\ Mouse.command package-x64/Start\ Phone\ Mouse.command
           ditto -c -k package-arm64 phone-mouse-macos-arm64.zip
           ditto -c -k package-x64 phone-mouse-macos-x64.zip
       - name: Attest the zip files were built from this commit

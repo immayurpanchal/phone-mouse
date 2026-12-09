@@ -1,0 +1,12 @@
+1. Double-click "Start Phone Mouse".
+   A Terminal window opens. You do not need to type anything.
+
+2. If the Mac says it cannot be opened, right-click "Start Phone Mouse",
+   choose Open, then click Open again. You only do this once.
+
+3. Leave that window open and scan the QR code with your phone camera.
+   The phone and the Mac must be on the same Wi-Fi. There is no account.
+
+4. If the cursor does not move, turn on Phone Mouse (or Terminal) in
+   System Settings → Privacy & Security → Accessibility, then double-click
+   Start Phone Mouse again.
