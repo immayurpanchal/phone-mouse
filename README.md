@@ -11,7 +11,16 @@ Control the macOS cursor from an Android phone browser over Wi-Fi. No phone app 
 ## Download
 
 Grab the zip for your Mac from [Releases](https://github.com/immayurpanchal/phone-mouse/releases/latest)
-(`arm64` = Apple Silicon, `x64` = Intel). Tagged releases are built by GitHub Actions. Unzip, then:
+(`arm64` = Apple Silicon, `x64` = Intel). No GitHub account is required to download a release.
+Tagged releases are built by GitHub Actions. Unzip, then right-click `phone-mouse` and choose Open
+the first time. macOS blocks an unsigned download on a normal double-click until that one approval.
+After that, double-click starts it.
+
+The program prints a QR code. Scan it with the phone camera. There is no account to create.
+macOS will also ask for Accessibility permission. That switch is what allows the cursor to move,
+and the system will not let any app skip it.
+
+Terminal alternative:
 
 ```sh
 xattr -d com.apple.quarantine phone-mouse   # unblock the unsigned download

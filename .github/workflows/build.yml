@@ -1,14 +1,12 @@
-# Cursor, typing, brightness, and volume call macOS frameworks, so there is
-# no Linux or Windows build. Both Mac binaries are produced on the Apple
-# Silicon runner; Bun cross-compiles the Intel executable and the native
-# library is built universal.
+# Only pushes to this repository run a build. Forks and pull requests do not.
+# A release is published only when immayurpanchal pushes a v* tag.
+# Linux and Windows are not built: the app calls macOS system frameworks.
 name: Build
 
 on:
   push:
     branches: [main]
     tags: ["v*"]
-  pull_request:
   workflow_dispatch:
 
 permissions:
@@ -17,10 +15,15 @@ permissions:
 jobs:
   macos:
     name: macOS
+    if: github.actor == 'immayurpanchal'
     runs-on: macos-latest
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
     steps:
-      - uses: actions/checkout@v4
-      - uses: oven-sh/setup-bun@v2
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
       - run: bun install --frozen-lockfile
       - run: bun run compile
       - run: bun run compile:intel
@@ -32,7 +35,13 @@ jobs:
           chmod +x package-arm64/phone-mouse package-x64/phone-mouse
           ditto -c -k package-arm64 phone-mouse-macos-arm64.zip
           ditto -c -k package-x64 phone-mouse-macos-x64.zip
-      - uses: actions/upload-artifact@v4
+      - name: Attest the zip files were built from this commit
+        uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be # v2.4.0
+        with:
+          subject-path: |
+            phone-mouse-macos-arm64.zip
+            phone-mouse-macos-x64.zip
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: phone-mouse-macos
           path: |
@@ -42,13 +51,13 @@ jobs:
 
   release:
     name: Publish release
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: startsWith(github.ref, 'refs/tags/v') && github.actor == 'immayurpanchal'
     needs: macos
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: phone-mouse-macos
           path: dist
