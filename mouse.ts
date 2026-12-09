@@ -21,6 +21,12 @@ const lib = dlopen(await resolveLibPath(), {
   button_up: { args: ["i32"], returns: "void" },
   release_all: { args: [], returns: "void" },
   scroll_by: { args: ["f64", "f64"], returns: "void" },
+  display_brightness: { args: [], returns: "f64" },
+  display_set_brightness: { args: ["f64"], returns: "i32" },
+  output_volume: { args: [], returns: "f64" },
+  output_set_volume: { args: ["f64"], returns: "i32" },
+  type_text: { args: ["cstring"], returns: "void" },
+  type_key: { args: ["i32", "i32"], returns: "void" },
 });
 
 export type Button = "l" | "r";
@@ -38,4 +44,21 @@ export const mouse = {
   },
   releaseAll: () => lib.symbols.release_all(),
   scroll: (dx: number, dy: number) => lib.symbols.scroll_by(dx, dy),
+  typeText: (text: string) => {
+    if (text) lib.symbols.type_text(text);
+  },
+  backspace: (count: number) => lib.symbols.type_key(0, count),
+  pressReturn: () => lib.symbols.type_key(1, 1),
+};
+
+// Brightness is 0..1 for the display under the cursor, or -1 when that display cannot change.
+export const display = {
+  brightness: () => lib.symbols.display_brightness(),
+  setBrightness: (level: number) => lib.symbols.display_set_brightness(level) === 1,
+};
+
+// Volume is 0..1 for the default output, or -1 when there is no output device.
+export const volume = {
+  level: () => lib.symbols.output_volume(),
+  set: (level: number) => lib.symbols.output_set_volume(level) === 1,
 };

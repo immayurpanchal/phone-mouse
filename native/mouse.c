@@ -1,5 +1,7 @@
 // Thin CoreGraphics wrapper so Bun FFI only deals with scalar args.
 #include <ApplicationServices/ApplicationServices.h>
+#include <stdlib.h>
+#include <unistd.h>
 
 #define DOUBLE_CLICK_SECONDS 0.4
 #define DOUBLE_CLICK_RADIUS 6.0
@@ -107,4 +109,56 @@ void scroll_by(double dx, double dy) {
   CGEventRef e = CGEventCreateScrollWheelEvent2(NULL, kCGScrollEventUnitPixel, 2, (int32_t)dy, (int32_t)dx, 0);
   CGEventPost(kCGHIDEventTap, e);
   CFRelease(e);
+}
+
+static void post_key(CGKeyCode code) {
+  CGEventRef down = CGEventCreateKeyboardEvent(NULL, code, true);
+  CGEventRef up = CGEventCreateKeyboardEvent(NULL, code, false);
+  CGEventPost(kCGHIDEventTap, down);
+  CGEventPost(kCGHIDEventTap, up);
+  CFRelease(down);
+  CFRelease(up);
+}
+
+// key: 0 = backspace, 1 = return. count is how many times to press it.
+void type_key(int key, int count) {
+  if (count < 1) return;
+  if (count > 2000) count = 2000;
+  CGKeyCode code = key == 1 ? 36 : 51;
+  for (int i = 0; i < count; i++) post_key(code);
+}
+
+// Types into the focused app. Long strings are split so the event stays within the unicode limit,
+// and a trailing high surrogate is not left at the end of a chunk.
+void type_text(const char *utf8) {
+  if (!utf8 || !utf8[0]) return;
+  CFStringRef text = CFStringCreateWithCString(NULL, utf8, kCFStringEncodingUTF8);
+  if (!text) return;
+  CFIndex length = CFStringGetLength(text);
+  if (length > 20000) length = 20000;
+  UniChar *chars = malloc((size_t)length * sizeof(UniChar));
+  if (!chars) {
+    CFRelease(text);
+    return;
+  }
+  CFStringGetCharacters(text, CFRangeMake(0, length), chars);
+  CFRelease(text);
+
+  const CFIndex chunk = 20;
+  for (CFIndex i = 0; i < length;) {
+    CFIndex n = length - i;
+    if (n > chunk) n = chunk;
+    if (i + n < length && chars[i + n - 1] >= 0xD800 && chars[i + n - 1] <= 0xDBFF) n--;
+    if (n <= 0) break;
+    CGEventRef down = CGEventCreateKeyboardEvent(NULL, 0, true);
+    CGEventKeyboardSetUnicodeString(down, (UniCharCount)n, chars + i);
+    CGEventPost(kCGHIDEventTap, down);
+    CFRelease(down);
+    CGEventRef up = CGEventCreateKeyboardEvent(NULL, 0, false);
+    CGEventPost(kCGHIDEventTap, up);
+    CFRelease(up);
+    i += n;
+    if (i < length) usleep(1000);
+  }
+  free(chars);
 }

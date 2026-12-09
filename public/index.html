@@ -14,9 +14,24 @@
   #dot { width: 10px; height: 10px; border-radius: 50%; background: #c33; }
   #dot.on { background: #3c6; }
   label { display: flex; align-items: center; gap: 6px; }
+  #levels { display: flex; flex-direction: column; gap: 8px; }
+  #levels label { min-height: 28px; }
+  #levels span { width: 92px; flex: none; color: #aaa; }
+  #levels input { flex: 1; min-width: 0; height: 28px; margin: 0; touch-action: manipulation; }
+  #levels label.off span { width: auto; flex: 1; line-height: 1.3; }
+  #levels label.off input { display: none; }
   #pad { flex: 1; border-radius: 16px; background: #1d1d1f; border: 1px solid #333; touch-action: none;
          display: flex; align-items: center; justify-content: center; color: #555; text-align: center; line-height: 1.6; }
   #buttons { display: grid; grid-template-columns: 2fr 1fr; gap: 12px; height: 84px; }
+  #dictation { display: flex; flex-direction: column; gap: 6px; }
+  #typer { display: flex; gap: 8px; align-items: center; }
+  #text { flex: 1; min-width: 0; height: 44px; border-radius: 12px; border: 1px solid #3a3a3d; background: #1d1d1f;
+          color: #ddd; padding: 0 12px; font: 16px system-ui, sans-serif; user-select: text; -webkit-user-select: text; }
+  #mic, #send { flex: none; height: 44px; padding: 0 14px; border-radius: 12px; border: 1px solid #3a3a3d; background: #2a2a2d; color: #ddd; font: 16px system-ui, sans-serif; }
+  #mic.on, #send { background: #3d5a99; }
+  #mic:disabled { opacity: 0.45; }
+  #heard { min-height: 16px; color: #888; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #heard:empty { display: none; }
   .btn { border-radius: 14px; background: #2a2a2d; border: 1px solid #3a3a3d; touch-action: none;
          display: flex; align-items: center; justify-content: center; font-size: 16px; }
   .btn.held { background: #3d5a99; }
@@ -28,10 +43,22 @@
   <div id="status"><span id="dot"></span><span id="statusText">Connecting…</span></div>
   <label>Speed <input id="speed" type="range" min="0.5" max="4" step="0.1" value="1.8" /></label>
 </header>
+<div id="levels">
+  <label id="brightnessRow" class="off"><span id="brightnessLabel">Brightness</span><input id="brightness" type="range" min="0" max="100" step="1" value="50" disabled /></label>
+  <label id="volumeRow" class="off"><span id="volumeLabel">Volume</span><input id="volume" type="range" min="0" max="100" step="1" value="50" disabled /></label>
+</div>
 <div id="pad">1 finger: move · tap: click<br />2 fingers: scroll · 2-finger tap: right click<br />Hold Left + move: drag</div>
 <div id="buttons">
   <div class="btn" data-button="l">Left</div>
   <div class="btn" data-button="r">Right</div>
+</div>
+<div id="dictation">
+  <div id="typer">
+    <input id="text" type="text" enterkeyhint="done" placeholder="Type or speak, then send" autocomplete="off" autocapitalize="sentences" />
+    <button id="mic" type="button">Mic</button>
+    <button id="send" type="button">Send</button>
+  </div>
+  <div id="heard"></div>
 </div>
 <video id="keepAwake" src="/keep-awake.mp4" muted loop playsinline></video>
 <script>
@@ -47,8 +74,10 @@
 
   let ws;
   function connect() {
-    ws = new WebSocket(`ws://${location.host}/ws?t=${encodeURIComponent(token)}`);
+    const scheme = location.protocol === "https:" ? "wss" : "ws";
+    ws = new WebSocket(`${scheme}://${location.host}/ws?t=${encodeURIComponent(token)}`);
     ws.onopen = () => { dot.classList.add("on"); statusText.textContent = "Connected"; };
+    ws.onmessage = (event) => applyLevels(event.data);
     ws.onclose = () => {
       dot.classList.remove("on");
       statusText.textContent = "Reconnecting…";
@@ -56,7 +85,159 @@
     };
   }
   connect();
-  const send = (msg) => ws?.readyState === WebSocket.OPEN && ws.send(JSON.stringify(msg));
+  function send(msg) {
+    if (ws?.readyState !== WebSocket.OPEN) return false;
+    ws.send(JSON.stringify(msg));
+    return true;
+  }
+
+  // Text stays on the phone until Send, so opening and closing the keyboard does not type on the Mac.
+  const text = document.getElementById("text");
+  const heard = document.getElementById("heard");
+  const mic = document.getElementById("mic");
+  const sendButton = document.getElementById("send");
+  function submitText() {
+    const value = text.value;
+    if (!value) return;
+    const parts = value.split(/\r\n|\r|\n/);
+    for (let i = 0; i < parts.length; i++) {
+      if (parts[i] && !send(["t", parts[i]])) return;
+      if (i < parts.length - 1 && !send(["k", "return"])) return;
+    }
+    text.value = "";
+  }
+  sendButton.addEventListener("click", submitText);
+  text.addEventListener("keydown", (event) => {
+    if (event.key === "Enter") event.preventDefault();
+  });
+
+  const Speech = window.SpeechRecognition || window.webkitSpeechRecognition;
+  let recognition = null;
+  let listening = false;
+  function stopMic() {
+    listening = false;
+    mic.classList.remove("on");
+    mic.textContent = "Mic";
+    try { recognition?.stop(); } catch {}
+  }
+  function addSpoken(chunk) {
+    if (!chunk) return;
+    const current = text.value;
+    const gap = current.length > 0 && !/\s$/.test(current) && !/^\s/.test(chunk) ? " " : "";
+    text.value = current + gap + chunk;
+    text.setSelectionRange(text.value.length, text.value.length);
+  }
+  if (!window.isSecureContext) {
+    mic.disabled = true;
+    heard.textContent = "Accept the certificate warning, then reload, to use the mic.";
+  } else if (!Speech) {
+    mic.disabled = true;
+    heard.textContent = "This browser can't dictate. Typing still works.";
+  } else {
+    recognition = new Speech();
+    recognition.continuous = true;
+    recognition.interimResults = true;
+    recognition.lang = navigator.language || "en-US";
+    recognition.onresult = (event) => {
+      let interim = "";
+      let finalText = "";
+      for (let i = event.resultIndex; i < event.results.length; i++) {
+        const chunk = event.results[i][0].transcript;
+        if (event.results[i].isFinal) finalText += chunk;
+        else interim += chunk;
+      }
+      heard.textContent = interim;
+      if (finalText) addSpoken(finalText);
+    };
+    recognition.onerror = (event) => {
+      if (event.error === "no-speech" || event.error === "aborted") return;
+      heard.textContent = event.error === "not-allowed" ? "Allow the microphone in the browser prompt." : "Mic stopped";
+      stopMic();
+    };
+    recognition.onend = () => {
+      if (!listening) return;
+      try { recognition.start(); } catch { stopMic(); }
+    };
+    mic.addEventListener("click", () => {
+      if (listening) {
+        stopMic();
+        heard.textContent = "";
+        return;
+      }
+      listening = true;
+      mic.classList.add("on");
+      mic.textContent = "Stop";
+      heard.textContent = "Listening…";
+      try { recognition.start(); } catch { stopMic(); }
+    });
+  }
+
+  // Ignore echoes briefly after a drag so a stale reading cannot snap the slider back.
+  function bindLevel(input, row, label, type, onText, offText) {
+    let dragging = false;
+    let pending = null;
+    let timer = 0;
+    let lastSent = 0;
+    let ignoreUntil = 0;
+    const flush = () => {
+      if (pending == null) return;
+      send([type, pending]);
+      pending = null;
+      lastSent = performance.now();
+      ignoreUntil = lastSent + 400;
+    };
+    input.addEventListener("pointerdown", () => { dragging = true; });
+    input.addEventListener("input", () => {
+      if (input.disabled) return;
+      dragging = true;
+      pending = Number(input.value) / 100;
+      const wait = 80 - (performance.now() - lastSent);
+      clearTimeout(timer);
+      if (wait <= 0) flush();
+      else timer = setTimeout(flush, wait);
+    });
+    const end = () => {
+      dragging = false;
+      clearTimeout(timer);
+      flush();
+    };
+    input.addEventListener("pointerup", end);
+    input.addEventListener("pointercancel", end);
+    window.addEventListener("pointerup", () => { if (dragging) end(); });
+    window.addEventListener("pointercancel", () => { if (dragging) end(); });
+    return (value, ok) => {
+      const enabled = !!ok;
+      input.disabled = !enabled;
+      row.classList.toggle("off", !enabled);
+      label.textContent = enabled ? onText : offText;
+      if (!enabled || dragging || performance.now() < ignoreUntil) return;
+      input.value = String(Math.round(Number(value) * 100));
+    };
+  }
+
+  const applyBrightness = bindLevel(
+    document.getElementById("brightness"),
+    document.getElementById("brightnessRow"),
+    document.getElementById("brightnessLabel"),
+    "b",
+    "Brightness",
+    "This screen can't change brightness",
+  );
+  const applyVolume = bindLevel(
+    document.getElementById("volume"),
+    document.getElementById("volumeRow"),
+    document.getElementById("volumeLabel"),
+    "v",
+    "Volume",
+    "No audio output",
+  );
+  function applyLevels(raw) {
+    let msg;
+    try { msg = JSON.parse(raw); } catch { return; }
+    if (!Array.isArray(msg) || msg[0] !== "S") return;
+    applyBrightness(msg[1], msg[2]);
+    applyVolume(msg[3], msg[4]);
+  }
 
   // Coalesce deltas and flush once per frame so the socket isn't flooded.
   let moveX = 0, moveY = 0, scrollX = 0, scrollY = 0, frameQueued = false;

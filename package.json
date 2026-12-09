@@ -1,9 +1,13 @@
 {
   "name": "phone-mouse",
-  "private": true,
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/immayurpanchal/phone-mouse.git"
+  },
   "type": "module",
   "scripts": {
-    "build": "cc -dynamiclib -O2 -arch arm64 -arch x86_64 -framework ApplicationServices -o native/libmouse.dylib native/mouse.c",
+    "build": "cc -dynamiclib -O2 -arch arm64 -arch x86_64 -framework ApplicationServices -framework IOKit -framework CoreAudio -o native/libmouse.dylib native/mouse.c native/controls.c",
     "start": "bun run build && bun server.ts",
     "compile": "bun run build && bun build server.ts --compile --minify --target=bun-darwin-arm64 --outfile dist/phone-mouse",
     "compile:intel": "bun run build && bun build server.ts --compile --minify --target=bun-darwin-x64 --outfile dist/phone-mouse-intel"

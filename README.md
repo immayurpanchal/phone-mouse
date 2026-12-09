@@ -4,14 +4,14 @@ Control the macOS cursor from an Android phone browser over Wi-Fi. No phone app 
 
 ## Requirements
 
-- macOS (Apple Silicon or Intel)
-- [Bun](https://bun.sh) 1.1+ and Xcode Command Line Tools (`xcode-select --install`) to build
+- macOS (Apple Silicon or Intel). Linux and Windows are not supported: the cursor, keyboard, brightness, and volume use macOS system frameworks.
+- [Bun](https://bun.sh) 1.1+ and Xcode Command Line Tools (`xcode-select --install`) to build from source
 - Phone and Mac on the same Wi-Fi
 
 ## Download
 
 Grab the zip for your Mac from [Releases](https://github.com/immayurpanchal/phone-mouse/releases/latest)
-(`arm64` = Apple Silicon, `x64` = Intel), unzip, then:
+(`arm64` = Apple Silicon, `x64` = Intel). Tagged releases are built by GitHub Actions. Unzip, then:
 
 ```sh
 xattr -d com.apple.quarantine phone-mouse   # unblock the unsigned download
@@ -42,8 +42,9 @@ with no Bun install:
 ## Connect the phone
 
 1. Start the server (from source or the binary).
-2. Scan the QR code it prints, or open the printed `http://<mac-ip>:8787/?t=<token>` link.
-3. Use the touchpad. The page keeps the phone screen on while open.
+2. Scan the QR code it prints, or open the printed `https://<mac-ip>:8787/?t=<token>` link.
+3. Accept the certificate warning once. That secure page is what allows the mic.
+4. Use the touchpad. The page keeps the phone screen on while open.
 
 Options: `TOKEN=abc PORT=9000 ./dist/phone-mouse`. Without `TOKEN`, a new random token is
 generated on each start.
@@ -61,16 +62,23 @@ does not move.
 - 1 finger: move · tap: left click · tap twice fast: double click
 - 2 fingers: scroll · 2-finger tap: right click
 - Hold **Left** with one thumb and move on the pad with the other: drag
-- Speed slider at the top
+- Text field and mic: draft on the phone. **Send** types it into the focused app and clears the field
+- Mic: tap Stop to end dictation. The phrase stays in the field until you send it
+- Speed, brightness, and volume sliders at the top
 
 ## Security
 
 Anyone on the same network with the link (including the token) can control the Mac.
-Traffic is plain HTTP/WebSocket, so use it on a trusted home network only.
+The page is HTTPS with a certificate this Mac generates in `~/.phone-mouse`. Accept the
+browser warning only for your own computer, and only use it on a trusted home network.
+
+## License
+
+[MIT](LICENSE)
 
 ## How it works
 
-- `native/mouse.c`: CoreGraphics calls (`CGEventPost`), built into a universal `libmouse.dylib`.
+- `native/mouse.c` and `native/controls.c`: mouse, typing, brightness, and volume, built into a universal `libmouse.dylib`.
 - `mouse.ts`: loads the dylib with `bun:ffi` (copied to a temp file when running as a compiled binary).
 - `server.ts`: `Bun.serve` serves the touchpad page and a token-checked WebSocket, prints the QR code.
 - `public/index.html`: touchpad; batches deltas once per animation frame; keeps the screen awake.
