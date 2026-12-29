@@ -66,6 +66,7 @@ does not move.
 - 1 finger: move · tap: left click · tap twice fast: double click
 - 2 fingers: scroll · 2-finger tap: right click
 - Hold **Left** with one thumb and move on the pad with the other: drag
+- Arrow keys (↑ ↓ ← →): tap to press once, hold to repeat
 - Text field and mic: draft on the phone. **Send** types it into the focused app and clears the field
 - Mic: tap Stop to end dictation. The phrase stays in the field until you send it
 - Speed, brightness, and volume sliders at the top

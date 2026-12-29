@@ -22,7 +22,16 @@
   #levels label.off input { display: none; }
   #pad { flex: 1; border-radius: 16px; background: #1d1d1f; border: 1px solid #333; touch-action: none;
          display: flex; align-items: center; justify-content: center; color: #555; text-align: center; line-height: 1.6; }
-  #buttons { display: grid; grid-template-columns: 2fr 1fr; gap: 12px; height: 84px; }
+  #controls { display: flex; gap: 12px; height: 112px; }
+  #arrows { flex: none; display: grid; grid-template-columns: repeat(3, 50px); grid-template-rows: repeat(2, 1fr); gap: 8px; }
+  #arrows .up { grid-column: 2; grid-row: 1; }
+  #arrows .left { grid-column: 1; grid-row: 2; }
+  #arrows .down { grid-column: 2; grid-row: 2; }
+  #arrows .right { grid-column: 3; grid-row: 2; }
+  .arrow { border-radius: 14px; background: #2a2a2d; border: 1px solid #3a3a3d; touch-action: none;
+           display: flex; align-items: center; justify-content: center; font-size: 22px; line-height: 1; }
+  .arrow.held { background: #3d5a99; }
+  #buttons { flex: 1; min-width: 0; display: grid; grid-template-columns: 1fr; grid-template-rows: 1fr 1fr; gap: 8px; }
   #dictation { display: flex; flex-direction: column; gap: 6px; }
   #typer { display: flex; gap: 8px; align-items: center; }
   #text { flex: 1; min-width: 0; height: 44px; border-radius: 12px; border: 1px solid #3a3a3d; background: #1d1d1f;
@@ -48,9 +57,17 @@
   <label id="volumeRow" class="off"><span id="volumeLabel">Volume</span><input id="volume" type="range" min="0" max="100" step="1" value="50" disabled /></label>
 </div>
 <div id="pad">1 finger: move · tap: click<br />2 fingers: scroll · 2-finger tap: right click<br />Hold Left + move: drag</div>
-<div id="buttons">
-  <div class="btn" data-button="l">Left</div>
-  <div class="btn" data-button="r">Right</div>
+<div id="controls">
+  <div id="arrows" role="group" aria-label="Arrow keys">
+    <div class="arrow up" data-arrow="up" role="button" aria-label="Up arrow">&#8593;</div>
+    <div class="arrow left" data-arrow="left" role="button" aria-label="Left arrow">&#8592;</div>
+    <div class="arrow down" data-arrow="down" role="button" aria-label="Down arrow">&#8595;</div>
+    <div class="arrow right" data-arrow="right" role="button" aria-label="Right arrow">&#8594;</div>
+  </div>
+  <div id="buttons">
+    <div class="btn" data-button="l">Left</div>
+    <div class="btn" data-button="r">Right</div>
+  </div>
 </div>
 <div id="dictation">
   <div id="typer">
@@ -322,6 +339,58 @@
     btn.addEventListener("touchend", release, { passive: false });
     btn.addEventListener("touchcancel", release, { passive: false });
   }
+
+  // Tap an arrow to press it once on the Mac. Hold it to repeat, like holding a real arrow key.
+  const ARROW_REPEAT_DELAY_MS = 400;
+  const ARROW_REPEAT_MS = 90;
+  const arrowStops = [];
+  for (const btn of document.querySelectorAll(".arrow")) {
+    const dir = btn.dataset.arrow;
+    let delayTimer = 0, repeatTimer = 0, touchId = null;
+    const stop = () => {
+      clearTimeout(delayTimer);
+      clearInterval(repeatTimer);
+      delayTimer = repeatTimer = 0;
+      touchId = null;
+      btn.classList.remove("held");
+    };
+    arrowStops.push(stop);
+    btn.addEventListener("touchstart", (e) => {
+      e.preventDefault();
+      if (touchId !== null) return; // a second finger on the same key does not restart it
+      touchId = e.changedTouches[0].identifier;
+      btn.classList.add("held");
+      send(["k", dir]);
+      delayTimer = setTimeout(() => {
+        repeatTimer = setInterval(() => send(["k", dir]), ARROW_REPEAT_MS);
+      }, ARROW_REPEAT_DELAY_MS);
+    }, { passive: false });
+    const release = (e) => {
+      e.preventDefault();
+      if (touchId === null) return;
+      for (const t of e.changedTouches) {
+        if (t.identifier === touchId) { stop(); return; }
+      }
+    };
+    btn.addEventListener("touchend", release, { passive: false });
+    btn.addEventListener("touchcancel", release, { passive: false });
+    // Mouse or trackpad on the Mac itself, for testing the page in a desktop browser.
+    btn.addEventListener("mousedown", (e) => {
+      if (e.sourceCapabilities && !e.sourceCapabilities.firesTouchEvents && touchId === null) {
+        touchId = "mouse";
+        btn.classList.add("held");
+        send(["k", dir]);
+        delayTimer = setTimeout(() => {
+          repeatTimer = setInterval(() => send(["k", dir]), ARROW_REPEAT_MS);
+        }, ARROW_REPEAT_DELAY_MS);
+      }
+    });
+  }
+  window.addEventListener("mouseup", () => { for (const stop of arrowStops) stop(); });
+  window.addEventListener("blur", () => { for (const stop of arrowStops) stop(); });
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) for (const stop of arrowStops) stop();
+  });
 </script>
 </body>
 </html>
