@@ -53,6 +53,18 @@ with no Bun install:
 Options: `TOKEN=abc PORT=9000 ./dist/phone-mouse`. Without `TOKEN`, a new random token is
 generated on each start.
 
+## Remove the certificate warning (optional)
+
+1. On the Mac, run `brew install mkcert`, then start Phone Mouse. It prints the path to `rootCA.pem`.
+2. Copy `rootCA.pem` to your phone with a USB cable or your own cloud drive.
+3. On Android, open Settings, search for **CA certificate**, and install the file. Menu names
+   differ between phones. If the file cannot be selected, rename it to `rootCA.crt`.
+4. Restart the browser on the phone and open the link again.
+
+Your phone now trusts any certificate signed by this authority. Keep `rootCA-key.pem`, in the same
+folder on the Mac, private: anyone who has it can impersonate websites to your phone. To undo,
+remove the certificate from the phone's user credentials.
+
 ## Accessibility permission (first run)
 
 macOS blocks synthetic mouse events until allowed. On first run it prompts; otherwise:
@@ -74,8 +86,9 @@ does not move.
 ## Security
 
 Anyone on the same network with the link (including the token) can control the Mac.
-The page is HTTPS with a certificate this Mac generates in `~/.phone-mouse`. Accept the
-browser warning only for your own computer, and only use it on a trusted home network.
+The page is HTTPS with a certificate this Mac generates in `~/.phone-mouse`, signed by mkcert
+when it is installed. Accept a browser warning only for your own computer, and only use it on a
+trusted home network.
 
 ## License
 

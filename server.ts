@@ -136,8 +136,36 @@ if (!mouse.isTrusted(true)) {
   );
 }
 
-// The mic needs a secure page. A self-signed cert for this Mac's LAN addresses is enough;
-// the phone shows one warning, and accepting it makes dictation available.
+function readText(path: string) {
+  try {
+    return readFileSync(path, "utf8");
+  } catch {
+    return "";
+  }
+}
+
+function run(command: string, args: string[]) {
+  try {
+    // TRUST_STORES stops mkcert from checking Java's store, which can fail and abort signing.
+    execFileSync(command, args, { stdio: "ignore", env: { ...process.env, TRUST_STORES: "system" } });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+// Where mkcert keeps its certificate authority, or undefined when mkcert is not installed.
+function mkcertRoot() {
+  try {
+    const dir = execFileSync("mkcert", ["-CAROOT"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+    return join(dir.trim(), "rootCA.pem");
+  } catch {
+    return undefined;
+  }
+}
+
+// The mic needs a secure page. With mkcert, a phone that trusts its authority shows no warning.
+// Without it, a self-signed cert works after accepting one warning.
 function localTls(ips: string[]) {
   const names = [...new Set([...ips, "127.0.0.1"])].sort();
   const dir = join(homedir(), ".phone-mouse");
@@ -145,33 +173,28 @@ function localTls(ips: string[]) {
   const certPath = join(dir, "cert.pem");
   const stampPath = join(dir, "names");
   mkdirSync(dir, { recursive: true });
-  let current = "";
-  try {
-    current = readFileSync(stampPath, "utf8");
-  } catch {
-    current = "";
-  }
-  const stamp = names.join(",");
-  if (current !== stamp) {
-    const san = ["DNS:localhost", ...names.map((ip) => `IP:${ip}`)].join(",");
-    try {
-      execFileSync(
-        "openssl",
-        [
-          "req", "-x509", "-newkey", "rsa:2048", "-sha256", "-days", "825", "-nodes",
-          "-keyout", keyPath, "-out", certPath,
-          "-subj", "/CN=phone-mouse",
-          "-addext", `subjectAltName=${san}`,
-        ],
-        { stdio: "ignore" },
-      );
-      writeFileSync(stampPath, stamp);
-    } catch {
-      return undefined;
+  let rootPath = mkcertRoot();
+  // A new cert is needed when the addresses or the signing authority change.
+  const stamp = () => `${rootPath ? readText(rootPath) : "self-signed"}\n${names.join(",")}`;
+  if (readText(stampPath) !== stamp()) {
+    if (rootPath && !run("mkcert", ["-cert-file", certPath, "-key-file", keyPath, "localhost", ...names])) {
+      rootPath = undefined;
     }
+    // Checked again so a failing mkcert does not replace a good self-signed cert on every start.
+    if (!rootPath && readText(stampPath) !== stamp()) {
+      const san = ["DNS:localhost", ...names.map((ip) => `IP:${ip}`)].join(",");
+      const created = run("openssl", [
+        "req", "-x509", "-newkey", "rsa:2048", "-sha256", "-days", "825", "-nodes",
+        "-keyout", keyPath, "-out", certPath,
+        "-subj", "/CN=phone-mouse",
+        "-addext", `subjectAltName=${san}`,
+      ]);
+      if (!created) return undefined;
+    }
+    writeFileSync(stampPath, stamp());
   }
   try {
-    return { key: readFileSync(keyPath), cert: readFileSync(certPath) };
+    return { files: { key: readFileSync(keyPath), cert: readFileSync(certPath) }, rootPath };
   } catch {
     return undefined;
   }
@@ -183,7 +206,7 @@ const tls = localTls(addresses);
 Bun.serve({
   port: PORT,
   hostname: "0.0.0.0",
-  ...(tls ? { tls } : {}),
+  ...(tls ? { tls: tls.files } : {}),
   fetch(req, server) {
     const url = new URL(req.url);
     if (url.pathname === "/ws") {
@@ -222,8 +245,13 @@ if (urls.length === 0) {
   qrcode.generate(urls[0], { small: true });
   console.log("Or open:");
   for (const url of urls) console.log(`  ${url}`);
-  if (tls) {
+  if (tls?.rootPath) {
+    console.log("\nTo stop the certificate warning, install this file on your phone once as a CA certificate:");
+    console.log(`  ${tls.rootPath}`);
+    console.log("Never share rootCA-key.pem from the same folder.");
+  } else if (tls) {
     console.log("\nThe first visit warns about the certificate. Accept it once so the mic can be used.");
+    console.log("To remove the warning, install mkcert (brew install mkcert) and restart.");
   } else {
     console.log("\nCould not create a certificate. Typing still works. The mic needs the https page.");
   }
