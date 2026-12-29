@@ -30,6 +30,9 @@ const lib = dlopen(await resolveLibPath(), {
 });
 
 export type Button = "l" | "r";
+export type ArrowKey = "left" | "right" | "down" | "up";
+
+const arrowCode: Record<ArrowKey, number> = { left: 2, right: 3, down: 4, up: 5 };
 
 const buttonCode = (b: Button) => (b === "r" ? 1 : 0);
 
@@ -49,6 +52,7 @@ export const mouse = {
   },
   backspace: (count: number) => lib.symbols.type_key(0, count),
   pressReturn: () => lib.symbols.type_key(1, 1),
+  pressArrow: (dir: ArrowKey) => lib.symbols.type_key(arrowCode[dir], 1),
 };
 
 // Brightness is 0..1 for the display under the cursor, or -1 when that display cannot change.

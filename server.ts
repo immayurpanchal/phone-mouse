@@ -3,7 +3,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir, networkInterfaces } from "node:os";
 import { join } from "node:path";
 import qrcode from "qrcode-terminal";
-import { display, mouse, volume, type Button } from "./mouse";
+import { display, mouse, volume, type ArrowKey, type Button } from "./mouse";
 // Embedded as files so `bun build --compile` packs them into the binary.
 import pagePath from "./public/index.html" with { type: "file" };
 import keepAwakePath from "./public/keep-awake.mp4" with { type: "file" };
@@ -23,9 +23,11 @@ type Message =
   | ["v", number] // system volume 0..1
   | ["t", string] // type unicode text into the focused app
   | ["k", "backspace", number] // delete backward
-  | ["k", "return"]; // press return
+  | ["k", "return"] // press return
+  | ["k", ArrowKey]; // press an arrow key
 
 const isButton = (v: unknown): v is Button => v === "l" || v === "r";
+const isArrow = (v: unknown): v is ArrowKey => v === "left" || v === "right" || v === "down" || v === "up";
 const isNum = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
 const isStr = (v: unknown): v is string => typeof v === "string";
 
@@ -58,6 +60,10 @@ function handle(raw: string) {
   }
   if (type === "k" && a === "return") {
     mouse.pressReturn();
+    return;
+  }
+  if (type === "k" && isArrow(a)) {
+    mouse.pressArrow(a);
     return;
   }
   if ((type === "m" || type === "s") && isNum(a) && isNum(b)) {

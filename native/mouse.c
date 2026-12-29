@@ -120,10 +120,28 @@ static void post_key(CGKeyCode code) {
   CFRelease(up);
 }
 
-// key: 0 = backspace, 1 = return. count is how many times to press it.
+static void post_arrow(CGKeyCode code) {
+  // Real arrow keys carry the numeric-pad and fn flags; some apps ignore arrows without them.
+  CGEventRef down = CGEventCreateKeyboardEvent(NULL, code, true);
+  CGEventRef up = CGEventCreateKeyboardEvent(NULL, code, false);
+  CGEventSetFlags(down, kCGEventFlagMaskNumericPad | kCGEventFlagMaskSecondaryFn);
+  CGEventSetFlags(up, kCGEventFlagMaskNumericPad | kCGEventFlagMaskSecondaryFn);
+  CGEventPost(kCGHIDEventTap, down);
+  CGEventPost(kCGHIDEventTap, up);
+  CFRelease(down);
+  CFRelease(up);
+}
+
+// key: 0 = backspace, 1 = return, 2 = left arrow, 3 = right arrow, 4 = down arrow, 5 = up arrow.
+// count is how many times to press it.
 void type_key(int key, int count) {
   if (count < 1) return;
   if (count > 2000) count = 2000;
+  if (key >= 2 && key <= 5) {
+    static const CGKeyCode arrows[] = {123, 124, 125, 126}; // left, right, down, up
+    for (int i = 0; i < count; i++) post_arrow(arrows[key - 2]);
+    return;
+  }
   CGKeyCode code = key == 1 ? 36 : 51;
   for (int i = 0; i < count; i++) post_key(code);
 }
