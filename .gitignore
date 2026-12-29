@@ -4,3 +4,4 @@ native/*.dylib
 .DS_Store
 *.log
 *.bun-build
+.serena/
